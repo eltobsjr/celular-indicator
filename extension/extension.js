@@ -36,6 +36,11 @@ const LOCKOUT_S = 60;                // …bloqueiam novas tentativas por 60 s
 const EARLY_FAIL_S = 30;             // só conta como "falha ao iniciar" se morrer antes disso
 const MAX_JOBS = 4;
 const INFO_REFRESH_S = 30;
+// Cada listagem custa 1–4 s no celular (o dumpsys/content query roda lá, não aqui):
+// reabrir o submenu dentro desse prazo reaproveita o resultado em vez de consultar de novo.
+const LIST_TTL_S = {notifications: 20, calllog: 30, 'sms-list': 30};
+const APPS_MAX_AGE_S = 24 * 3600;  // lista de apps velha é atualizada em segundo plano
+const APPS_PRELOAD_DELAY_S = 8;    // deixa a conexão assentar antes do scrcpy --list-apps
 const RECONNECTABLE = new Set(['connection_lost', 'device_lost', 'phone_not_found',
     'phone_unreachable', 'server_connection_failed', 'port_changed', 'wifi_debug_off',
     'network_changed', 'different_network']);
@@ -368,6 +373,8 @@ class Controller {
         this._resumeMirror = false;   // quando o celular voltar, reabre o espelhamento
         this.presence = null;         // {online, code} da última sonda
         this._lastInfo = 0;
+        this._listAt = {};            // ação → quando a listagem deu certo pela última vez
+        this._appsPreloaded = false;
         this._scopeBroken = false;
         this._notifSource = null;
         this._phoneSource = null;
@@ -1014,6 +1021,50 @@ class Controller {
         this._changed(name);
     }
 
+    // Lista (notificações, chamadas, SMS) com prazo: só consulta o celular se o resultado
+    // anterior já passou do TTL. `force` (botão Atualizar) ignora o prazo e avisa se falhar.
+    refreshList(name, {force = false, quiet = !force} = {}) {
+        if (this._destroyed || this.busy.has(name))
+            return;
+        const now = GLib.get_monotonic_time() / 1e6;
+        if (!force && now - (this._listAt[name] ?? -Infinity) < LIST_TTL_S[name])
+            return;
+        this.runAction(name, {
+            quiet,
+            // só marca como fresco se deu certo; falha deixa tentar de novo na próxima abertura
+            onDone: r => {
+                if (r?.ok)
+                    this._listAt[name] = GLib.get_monotonic_time() / 1e6;
+            },
+        });
+    }
+
+    // A 1ª listagem de apps leva ~13 s (scrcpy --list-apps). Faz uma vez por sessão, em
+    // segundo plano, para o submenu já abrir pronto. Cache velho aparece na hora e é refeito.
+    _scheduleAppsPreload() {
+        if (this._appsPreloaded || this._destroyed)
+            return;
+        this._appsPreloaded = true;
+        this._timeout(APPS_PRELOAD_DELAY_S, () => this.preloadApps());
+    }
+
+    preloadApps() {
+        if (this._destroyed || this.apps || this.busy.has('apps') || !this.device?.serial)
+            return;
+        readJsonAsync(`${DATA_DIR}/apps-cache.json`, data => {
+            if (this._destroyed || this.apps || this.busy.has('apps'))
+                return;
+            const usable = Boolean(data?.apps?.length) && data.serial === this.device?.serial;
+            if (usable) {
+                this.apps = data.apps;
+                this._changed('apps');
+            }
+            const age = GLib.get_real_time() / 1e6 - (data?.at ?? 0);
+            if (!usable || age > APPS_MAX_AGE_S)
+                this.runAction('apps', {quiet: true});
+        });
+    }
+
     refreshInfo(force = false) {
         const now = GLib.get_monotonic_time() / 1e6;
         if (!this.paired || this.busy.has('info') || (!force && now - this._lastInfo < INFO_REFRESH_S))
@@ -1040,6 +1091,10 @@ class Controller {
                 this.device = null;
                 this.apps = null;
                 this.notifications = null;
+                this.calls = null;
+                this.sms = null;
+                this._listAt = {};
+                this._appsPreloaded = false;
                 this._changed();
             },
         });
@@ -1095,6 +1150,7 @@ class Controller {
                         this.watching = true;
                         if (this.device)
                             this.device.online = true;
+                        this._scheduleAppsPreload();
                     } else if (msg.event === 'battery' && this.device) {
                         this.device.battery = msg.level;
                     } else if (msg.event === 'notification') {
@@ -1751,11 +1807,11 @@ class Indicator extends PanelMenu.Button {
         this._notifSection = new PopupMenu.PopupMenuSection();
         this._notifMenu.menu.addMenuItem(this._notifSection);
         const refresh = new PopupMenu.PopupImageMenuItem(_('Atualizar'), 'view-refresh-symbolic');
-        refresh.connect('activate', () => this._ctl.runAction('notifications'));
+        refresh.connect('activate', () => this._ctl.refreshList('notifications', {force: true}));
         this._notifMenu.menu.addMenuItem(refresh);
         this._notifMenu.menu.connect('open-state-changed', (_m, open) => {
-            if (open && !this._destroyed && !this._ctl.busy.has('notifications'))
-                this._ctl.runAction('notifications');
+            if (open && !this._destroyed)
+                this._ctl.refreshList('notifications', {quiet: false});
         });
         this.menu.addMenuItem(this._notifMenu);
         this._fillNotifications();
@@ -1855,8 +1911,8 @@ class Indicator extends PanelMenu.Button {
         this._callsSection = new PopupMenu.PopupMenuSection();
         this._callsMenu.menu.addMenuItem(this._callsSection);
         this._callsMenu.menu.connect('open-state-changed', (_m, open) => {
-            if (open && !this._destroyed && !this._ctl.busy.has('calllog'))
-                this._ctl.runAction('calllog', {quiet: true});
+            if (open && !this._destroyed)
+                this._ctl.refreshList('calllog');
         });
         this.menu.addMenuItem(this._callsMenu);
         this._fillCalls();
@@ -1895,8 +1951,8 @@ class Indicator extends PanelMenu.Button {
         this._smsSection = new PopupMenu.PopupMenuSection();
         this._smsMenu.menu.addMenuItem(this._smsSection);
         this._smsMenu.menu.connect('open-state-changed', (_m, open) => {
-            if (open && !this._destroyed && !this._ctl.busy.has('sms-list'))
-                this._ctl.runAction('sms-list', {quiet: true});
+            if (open && !this._destroyed)
+                this._ctl.refreshList('sms-list');
         });
         this.menu.addMenuItem(this._smsMenu);
         this._fillSms();
