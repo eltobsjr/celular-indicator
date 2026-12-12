@@ -6,14 +6,14 @@
 
 /* ---- cartão do celular ---- */
 .cel-card-item { padding: 0; }
-.cel-card { padding: 10px 14px 6px; spacing: 6px; }
+.cel-card { padding: 12px 14px 10px; margin: 6px 10px 4px; spacing: 6px; border-radius: 16px; background-color: rgba({{base.rgb}}, 0.72); border: 1px solid rgba({{text.rgb}}, 0.10); }
 .cel-card-top { spacing: 10px; }
 
 .cel-card-avatar {
     width: 42px;
     height: 42px;
     border-radius: 12px;
-    background-color: rgba({{accent.rgb}}, 0.16);
+    background-color: rgba({{crust.rgb}}, 0.55);
     color: {{accent_text}};
 }
 
@@ -93,10 +93,11 @@
 
 .cel-btn-row { spacing: 6px; }
 .cel-btn {
-    padding: 5px 8px;
-    border-radius: 8px;
+    padding: 6px 10px;
+    border-radius: 12px;
     font-size: 0.86em;
-    background-color: {{surface0}};
+    background-color: rgba({{base.rgb}}, 0.72);
+    border: 1px solid rgba({{text.rgb}}, 0.10);
     color: {{text}};
 }
 .cel-btn:hover { background-color: {{surface1}}; }
@@ -111,7 +112,7 @@
 .cel-pair-badge {
     padding: 8px;
     border-radius: 12px;
-    background-color: rgba({{accent.rgb}}, 0.16);
+    background-color: rgba({{crust.rgb}}, 0.55);
     color: {{accent_text}};
 }
 .cel-pair-title { font-weight: 800; font-size: 1.05em; color: {{text}}; }
@@ -194,7 +195,8 @@
 .cel-action {
     padding: 6px 2px 4px;
     border-radius: 12px;
-    background-color: rgba({{surface0.rgb}}, 0.7);
+    background-color: rgba({{base.rgb}}, 0.72);
+    border: 1px solid rgba({{text.rgb}}, 0.10);
     color: {{text}};
 }
 .cel-action:hover { background-color: {{surface1}}; }
@@ -210,4 +212,5 @@
 
 /* largura fixa: textos com quebra de linha precisam de limite, senão o menu estica */
 .cel-card, .cel-status, .cel-actions { width: 340px; }
+.cel-card { width: 318px; }
 .cel-notif { width: 312px; }
