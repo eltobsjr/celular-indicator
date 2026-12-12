@@ -9,6 +9,7 @@ import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as MessageTray from 'resource:///org/gnome/shell/ui/messageTray.js';
+import {gi} from './glassicons.js';
 
 // install.sh coloca backend, scrcpy e venv aqui (CELULAR_HOME sobrescreve, p/ desenvolvimento)
 const DATA_DIR = GLib.getenv('CELULAR_HOME') ||
@@ -1376,11 +1377,13 @@ class Indicator extends PanelMenu.Button {
         this._buildStatus();
         this._buildPairing();
 
-        this._actionsSep = new PopupMenu.PopupSeparatorMenuItem(_('Controles'));
+        this._actionsSep = new PopupMenu.PopupSeparatorMenuItem(_('Controles').toLocaleUpperCase());
         this.menu.addMenuItem(this._actionsSep);
         this._buildQuickActions();
 
         this._sendItem = new PopupMenu.PopupImageMenuItem(_('Enviar arquivos para o celular…'), 'document-send-symbolic');
+        this._sendItem.add_style_class_name('cel-row');
+        this._sendItem.setIcon(gi('document-send-symbolic'));
         this._sendItem.connect('activate', () => this._pickAndSend());
         this.menu.addMenuItem(this._sendItem);
 
@@ -1390,6 +1393,7 @@ class Indicator extends PanelMenu.Button {
         this._buildAppsMenu();
 
         this._dndItem = new PopupMenu.PopupSwitchMenuItem(_('Não perturbe no celular'), false);
+        this._dndItem.add_style_class_name('cel-row');
         this._dndItem.connect('toggled', (_i, on) => {
             if (!this._syncing)
                 this._ctl.setDnd(on);
@@ -1397,28 +1401,33 @@ class Indicator extends PanelMenu.Button {
         this.menu.addMenuItem(this._dndItem);
 
         this._hotspotItem = new PopupMenu.PopupImageMenuItem(_('Ponto de acesso do celular…'), 'network-wireless-hotspot-symbolic');
+        this._hotspotItem.add_style_class_name('cel-row');
+        this._hotspotItem.setIcon(gi('network-wireless-hotspot-symbolic'));
         this._hotspotItem.connect('activate', () => this._ctl.runAction('hotspot', {announce: true}));
         this.menu.addMenuItem(this._hotspotItem);
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
         this._buildOptionsMenu();
 
-        this._diagItem = new PopupMenu.PopupImageMenuItem(_('Diagnosticar conexão'), 'dialog-question-symbolic');
-        this._diagItem.connect('activate', () => this._ctl.diagnose());
-        this.menu.addMenuItem(this._diagItem);
-
-        this._pairItem = new PopupMenu.PopupImageMenuItem(_('Parear novo celular…'), 'list-add-symbolic');
-        // sem emitir 'activate': o menu não fecha, o painel de pareamento abre no lugar
-        this._pairItem.activate = () => this._ctl.openPairing();
-        this.menu.addMenuItem(this._pairItem);
-
-        this._forgetItem = new PopupMenu.PopupImageMenuItem(_('Esquecer este celular'), 'user-trash-symbolic');
-        this._forgetItem.connect('activate', () => this._ctl.forget());
-        this.menu.addMenuItem(this._forgetItem);
-
-        const prefsItem = new PopupMenu.PopupImageMenuItem(_('Configurações'), 'preferences-system-symbolic');
-        prefsItem.connect('activate', () => this._extension.openPreferences());
-        this.menu.addMenuItem(prefsItem);
+        // rodapé: quatro botões em duas linhas (o objeto guarda só a visibilidade, como os itens de antes)
+        const tail = this._staticItem('cel-tail');
+        const tailCol = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'cel-tail-col'});
+        const rowA = new St.BoxLayout({x_expand: true, style_class: 'cel-tail-row'});
+        const rowB = new St.BoxLayout({x_expand: true, style_class: 'cel-tail-row'});
+        const mk = (text, cb, extra = '') => {
+            const b = new St.Button({label: text, x_expand: true, can_focus: true, style_class: `cel-minibtn ${extra}`});
+            b.connect('clicked', () => { cb(); });
+            return {btn: b, set visible(v) { b.visible = v; }, get visible() { return b.visible; }};
+        };
+        this._diagItem = mk(_('Diagnosticar conexão'), () => { this.menu.close(); this._ctl.diagnose(); });
+        // não fecha o menu: o painel de pareamento abre no lugar
+        this._pairItem = mk(_('Parear novo celular…'), () => this._ctl.openPairing());
+        this._forgetItem = mk(_('Esquecer este celular'), () => { this.menu.close(); this._ctl.forget(); }, 'cel-minibtn-danger');
+        const prefsBtn = mk(_('Configurações'), () => { this.menu.close(); this._extension.openPreferences(); });
+        rowA.add_child(this._diagItem.btn); rowA.add_child(this._pairItem.btn);
+        rowB.add_child(this._forgetItem.btn); rowB.add_child(prefsBtn.btn);
+        tailCol.add_child(rowA); tailCol.add_child(rowB);
+        tail.add_child(tailCol);
     }
 
     _staticItem(styleClass) {
@@ -1442,7 +1451,7 @@ class Indicator extends PanelMenu.Button {
         const col = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'cel-card'});
         const top = new St.BoxLayout({style_class: 'cel-card-top'});
         const avatar = new St.Bin({style_class: 'cel-card-avatar', y_align: Clutter.ActorAlign.CENTER});
-        avatar.set_child(new St.Icon({icon_name: 'phone-symbolic', icon_size: 26}));
+        avatar.set_child(new St.Icon({gicon: gi('phone-symbolic'), icon_size: 26}));
         top.add_child(avatar);
         const names = new St.BoxLayout({vertical: true, x_expand: true, y_align: Clutter.ActorAlign.CENTER});
         this._cardName = this._label('', 'cel-card-name');
@@ -1498,7 +1507,7 @@ class Indicator extends PanelMenu.Button {
     _buildStatus() {
         this._statusItem = this._staticItem('cel-status-item');
         const col = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'cel-status'});
-        this._statusTitle = this._label(_('Estado da conexão'), 'cel-section-title');
+        this._statusTitle = this._label(_('Estado da conexão').toLocaleUpperCase(), 'cel-section-title');
         col.add_child(this._statusTitle);
         this._stepRows = {};
         this._stepsBox = new St.BoxLayout({vertical: true, style_class: 'cel-steps'});
@@ -1580,7 +1589,7 @@ class Indicator extends PanelMenu.Button {
             ['code', _('Código'), 'input-keyboard-symbolic']]) {
             const btn = new St.Button({style_class: 'cel-tab', x_expand: true, can_focus: true});
             const row = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER});
-            row.add_child(new St.Icon({icon_name: icon, icon_size: 14, style_class: 'cel-tab-icon'}));
+            row.add_child(new St.Icon({gicon: gi(icon), icon_size: 14, style_class: 'cel-tab-icon'}));
             row.add_child(new St.Label({text: label, y_align: Clutter.ActorAlign.CENTER}));
             btn.set_child(row);
             btn.connect('clicked', () => {
@@ -1664,7 +1673,7 @@ class Indicator extends PanelMenu.Button {
             x_expand: true, can_focus: true,
         });
         const row = new St.BoxLayout({x_align: Clutter.ActorAlign.CENTER});
-        row.add_child(new St.Icon({icon_name: icon, icon_size: 16, style_class: 'cel-primary-icon'}));
+        row.add_child(new St.Icon({gicon: gi(icon), icon_size: 16, style_class: 'cel-primary-icon'}));
         row.add_child(new St.Label({text: label, y_align: Clutter.ActorAlign.CENTER}));
         btn.set_child(row);
         btn.connect('clicked', cb);
@@ -1726,7 +1735,7 @@ class Indicator extends PanelMenu.Button {
             for (const [name, icon, label] of r) {
                 const b = new St.Button({style_class: 'cel-action', can_focus: true, x_expand: true});
                 const inner = new St.BoxLayout({vertical: true, x_align: Clutter.ActorAlign.CENTER});
-                inner.add_child(new St.Icon({icon_name: icon, icon_size: 16, x_align: Clutter.ActorAlign.CENTER}));
+                inner.add_child(new St.Icon({gicon: gi(icon), icon_size: 16, x_align: Clutter.ActorAlign.CENTER}));
                 inner.add_child(new St.Label({text: _(label), style_class: 'cel-action-label', x_align: Clutter.ActorAlign.CENTER}));
                 b.set_child(inner);
                 b.accessible_name = _(label);
@@ -1803,7 +1812,8 @@ class Indicator extends PanelMenu.Button {
     // ---- notificações do celular (sob demanda, nunca em polling)
     _buildNotificationsMenu() {
         this._notifMenu = new PopupMenu.PopupSubMenuMenuItem(_('Notificações do celular'), true);
-        this._notifMenu.icon.icon_name = 'preferences-system-notifications-symbolic';
+        this._notifMenu.add_style_class_name('cel-row');
+        this._notifMenu.icon.gicon = gi('preferences-system-notifications-symbolic');
         this._notifSection = new PopupMenu.PopupMenuSection();
         this._notifMenu.menu.addMenuItem(this._notifSection);
         const refresh = new PopupMenu.PopupImageMenuItem(_('Atualizar'), 'view-refresh-symbolic');
@@ -1899,7 +1909,8 @@ class Indicator extends PanelMenu.Button {
 
     _buildCallsMenu() {
         this._callsMenu = new PopupMenu.PopupSubMenuMenuItem(_('Chamadas'), true);
-        this._callsMenu.icon.icon_name = 'call-start-symbolic';
+        this._callsMenu.add_style_class_name('cel-row');
+        this._callsMenu.icon.gicon = gi('call-start-symbolic');
         const add = (label, icon, cb) => {
             const it = new PopupMenu.PopupImageMenuItem(label, icon);
             it.connect('activate', cb);
@@ -1944,7 +1955,8 @@ class Indicator extends PanelMenu.Button {
 
     _buildSmsMenu() {
         this._smsMenu = new PopupMenu.PopupSubMenuMenuItem(_('Mensagens (SMS)'), true);
-        this._smsMenu.icon.icon_name = 'mail-unread-symbolic';
+        this._smsMenu.add_style_class_name('cel-row');
+        this._smsMenu.icon.gicon = gi('mail-unread-symbolic');
         const newItem = new PopupMenu.PopupImageMenuItem(_('Nova mensagem…'), 'mail-send-symbolic');
         newItem.connect('activate', () => this._askSms());
         this._smsMenu.menu.addMenuItem(newItem);
@@ -1990,7 +2002,8 @@ class Indicator extends PanelMenu.Button {
     // ---- apps do celular em janela própria (scrcpy --new-display --start-app)
     _buildAppsMenu() {
         this._appsMenu = new PopupMenu.PopupSubMenuMenuItem(_('Abrir app do celular em janela'), true);
-        this._appsMenu.icon.icon_name = 'view-app-grid-symbolic';
+        this._appsMenu.add_style_class_name('cel-row');
+        this._appsMenu.icon.gicon = gi('view-app-grid-symbolic');
         this._appsSection = new PopupMenu.PopupMenuSection();
         this._appsMenu.menu.addMenuItem(this._appsSection);
         const refresh = new PopupMenu.PopupImageMenuItem(_('Atualizar lista'), 'view-refresh-symbolic');
@@ -2041,7 +2054,8 @@ class Indicator extends PanelMenu.Button {
     // ---- opções rápidas (espelham as Configurações)
     _buildOptionsMenu() {
         const sub = new PopupMenu.PopupSubMenuMenuItem(_('Opções'), true);
-        sub.icon.icon_name = 'emblem-system-symbolic';
+        sub.add_style_class_name('cel-row');
+        sub.icon.gicon = gi('emblem-system-symbolic');
         // nextOpen: opções lidas só ao abrir o espelhamento (as demais valem na hora)
         const addSwitch = (key, text, nextOpen = false) => {
             const item = new PopupMenu.PopupSwitchMenuItem(text, this._settings.get_boolean(key));

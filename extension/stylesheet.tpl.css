@@ -214,3 +214,20 @@
 .cel-card, .cel-status, .cel-actions { width: 340px; }
 .cel-card { width: 318px; }
 .cel-notif { width: 312px; }
+
+/* linhas de menu como blocos de vidro (Notificações, Chamadas, SMS, Apps, Não perturbe, Ponto de acesso, Enviar, Opções) */
+.cel-row {
+    margin: 3px 10px;
+    padding: 9px 12px;
+    border-radius: 16px;
+    font-weight: 700;
+    background-color: rgba({{base.rgb}}, 0.72);
+    border: 1px solid rgba({{text.rgb}}, 0.10);
+}
+.cel-row:hover, .cel-row:focus, .cel-row:active, .cel-row:checked { background-color: rgba({{surface1.rgb}}, 0.72); }
+.cel-tail { padding: 4px 10px 2px; }
+.cel-tail-col { spacing: 6px; }
+.cel-tail-row { spacing: 6px; }
+.cel-minibtn { padding: 7px 8px; border-radius: 12px; font-size: 0.86em; font-weight: 700; text-align: center; color: {{text}}; background-color: rgba({{surface0.rgb}}, 0.9); border: 1px solid rgba({{text.rgb}}, 0.10); }
+.cel-minibtn:hover, .cel-minibtn:focus { background-color: rgba({{surface1.rgb}}, 0.95); }
+.cel-minibtn-danger { color: {{red}}; background-color: rgba({{red.rgb}}, 0.14); border-color: rgba({{red.rgb}}, 0.30); }
